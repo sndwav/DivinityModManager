@@ -19,6 +19,9 @@ namespace DivinityModManager.Util
 		private static readonly string STEAM_API_GET_WORKSHOP_DATA_URL = "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/?";
 		private static readonly string STEAM_API_GET_WORKSHOP_MODS_URL = "https://api.steampowered.com/IPublishedFileService/QueryFiles/v1/?";
 
+		/// <summary>Searching the Workshop needs an API key, which only official releases have.</summary>
+		public static bool CanSearchWorkshop { get; } = !String.IsNullOrEmpty(ApiKeys.STEAM_WEB_API);
+
 		private static string CreatePublishFileIds(List<DivinityModData> mods)
 		{
 			string output = "";
