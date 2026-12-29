@@ -17,7 +17,7 @@ static class Make {
   File.WriteAllText(src+"\\Public\\"+name+"\\info.txt",name+ver);
   if(filler!=null)foreach(var x in"abc")CreateHardLinkW(src+"\\Public\\"+name+"\\"+x+".bin",filler,IntPtr.Zero);
   Directory.CreateDirectory(Path.GetDirectoryName(outPak));
-  new LSLib.LS.Packager().CreatePackage(outPak,src,new LSLib.LS.PackageCreationOptions{Version=LSLib.LS.Enums.PackageVersion.V13,Compression=LSLib.LS.CompressionMethod.None});
+  new LSLib.LS.Packager().CreatePackage(outPak,src,new LSLib.LS.PackageCreationOptions{Version=LSLib.LS.Enums.PackageVersion.V13});
  }
  public static void Run(string root){
   string mods=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Larian Studios\\Divinity Original Sin 2 Definitive Edition");
@@ -45,7 +45,7 @@ static class Run {
  static void Check(string n,bool ok,string extra=""){Console.WriteLine($"{(ok?"PASS":"FAIL")} {n} {extra}");if(!ok)fails++;}
  static string Hash(string p){using(var s=SHA256.Create())using(var f=File.OpenRead(p))return BitConverter.ToString(s.ComputeHash(f)).Replace("-","").Substring(0,16);}
  static IEnumerable<DependencyObject> Walk(DependencyObject o){yield return o;for(int i=0;i<VisualTreeHelper.GetChildrenCount(o);i++)foreach(var c in Walk(VisualTreeHelper.GetChild(o,i)))yield return c;}
- static string Alert()=>Ui(()=>string.Join("|",Walk(win.AlertBar).OfType<TextBlock>().Where(t=>t.IsVisible&&!string.IsNullOrEmpty(t.Text)).Select(t=>t.Text)));
+ static string Alert()=>Ui(()=>string.Join("|",Walk((DependencyObject)win.FindName("AlertBar")).OfType<TextBlock>().Where(t=>t.IsVisible&&!string.IsNullOrEmpty(t.Text)).Select(t=>t.Text)));
  static bool Busy()=>Ui(()=>vm.IsRefreshing||vm.IsRefreshingWorkshop||vm.IsUpdatingWorkshopMods||vm.MainProgressIsActive);
  static bool Idle(int sec){var sw=Stopwatch.StartNew();int q=0;while(sw.Elapsed.TotalSeconds<sec){q=Busy()?0:q+1;if(q>=8)return true;Thread.Sleep(250);}return false;}
  static void Shot(string n){try{var b=System.Windows.Forms.Screen.PrimaryScreen.Bounds;using(var bmp=new System.Drawing.Bitmap(b.Width,b.Height)){using(var g=System.Drawing.Graphics.FromImage(bmp))g.CopyFromScreen(0,0,0,0,b.Size);var ms=new MemoryStream();bmp.Save(ms,System.Drawing.Imaging.ImageFormat.Png);Console.WriteLine($"SHOT {n} {Convert.ToBase64String(ms.ToArray())}");}}catch(Exception e){Console.WriteLine("shot failed "+e.Message);}}
