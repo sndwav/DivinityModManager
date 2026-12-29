@@ -90,7 +90,7 @@ static class Run {
   // copy from updates view
   Ui(()=>{vm.ModUpdatesViewVisible=true;return 0;});Thread.Sleep(1000);Shot("updatesview");
   Ui(()=>{vm.ModUpdatesViewData.SelectAll(true);vm.ModUpdatesViewData.CopySelectedMods();return 0;});Thread.Sleep(500);
-  Check("updates view copy refreshes by itself",Idle(60)&&Ui(()=>vm.InactiveMods.Any(m=>m.Name=="RemovedMod"))&&File.Exists(mods+"RemovedMod.pak"),Mods()+" "+Alert());
+  Check("updates view copy refreshes by itself",Idle(60)&&Ui(()=>vm.InactiveMods.Any(m=>m.Name=="RemovedMod"))&&File.Exists(mods+"RemovedMod.pak"),Mods());Check("copy message",Alert().Contains("Copied 1 mod"),Alert());Shot("copied");
   Check("order still kept",Ui(()=>vm.ActiveMods.Count==2));
  }
 }
