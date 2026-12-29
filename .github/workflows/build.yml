@@ -45,8 +45,20 @@ jobs:
       - name: Build
         run: msbuild DivinityModManager.sln /m /p:Configuration=Publish /p:Platform=x64 /v:minimal
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: DivinityModManager
-          path: bin/Publish
-          if-no-files-found: error
+      - name: End to end test
+        shell: pwsh
+        run: |
+          Get-ChildItem bin\Publish\Tools
+          $r = "D:\e2e"
+          msbuild e2e\E2E.csproj /restore /v:minimal /p:Configuration=Release
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item e2e\out\E2E.exe bin\Publish
+          Copy-Item bin\Publish\DivinityModManager.exe.config bin\Publish\E2E.exe.config
+          & bin\Publish\E2E.exe make $r; if ($LASTEXITCODE) { exit 1 }
+          $env:MOCK_DIR = $r
+          & bin\Publish\E2E.exe nosteam $r; $c1 = $LASTEXITCODE
+          gcc -shared -O1 -w -o bin\Publish\Tools\steam_api64.dll e2e\mock.c; if ($LASTEXITCODE) { exit 1 }
+          & bin\Publish\E2E.exe main $r; $c2 = $LASTEXITCODE
+          Get-ChildItem bin\Publish\_Logs -ErrorAction SilentlyContinue | ForEach-Object { "LOG $($_.Name)"; Get-Content $_.FullName -Tail 120 }
+          exit ($c1 + $c2)
+        timeout-minutes: 12

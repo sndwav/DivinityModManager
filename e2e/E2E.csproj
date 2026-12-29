@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net472</TargetFramework><PlatformTarget>x64</PlatformTarget><LangVersion>7.3</LangVersion>
+  <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath><OutputPath>out\</OutputPath><AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
+  <ItemGroup><Compile Include="E2E.cs" />
+  <Reference Include="..\bin\Publish\DivinityModManager.exe" Private="false" />
+  <Reference Include="..\bin\Publish\_Lib\DivinityModManagerCore.dll;..\bin\Publish\_Lib\LSLib.dll;..\bin\Publish\_Lib\ReactiveUI.dll;..\bin\Publish\_Lib\ReactiveUI.Wpf.dll;..\bin\Publish\_Lib\AdonisUI.dll;..\bin\Publish\_Lib\DynamicData.dll;..\bin\Publish\_Lib\System.Reactive.dll;..\bin\Publish\_Lib\Splat.dll" Private="false" />
+  <Reference Include="PresentationFramework;PresentationCore;WindowsBase;System.Xaml;System.Drawing;System.Windows.Forms;UIAutomationProvider;UIAutomationTypes" />
+  </ItemGroup>
+</Project>
