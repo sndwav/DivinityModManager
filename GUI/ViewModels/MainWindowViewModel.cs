@@ -228,6 +228,7 @@ namespace DivinityModManager.ViewModels
 		[Reactive] public bool IsRefreshingWorkshop { get; private set; }
 		[Reactive] public bool IsUpdatingWorkshopMods { get; private set; }
 		private bool keepOrderChangesOnRefresh = false;
+		private bool skipNextWorkshopDataAlert = false;
 
 		private readonly ObservableAsPropertyHelper<bool> _isLocked;
 
@@ -1203,6 +1204,7 @@ namespace DivinityModManager.ViewModels
 				MainProgressToken?.Dispose();
 				MainProgressToken = null;
 				keepOrderChangesOnRefresh = true;
+				skipNextWorkshopDataAlert = true;
 				await RefreshCommand.Execute();
 				await refreshed.Task;
 			}
@@ -1333,6 +1335,7 @@ namespace DivinityModManager.ViewModels
 			else
 			{
 				OnMainProgressComplete();
+				skipNextWorkshopDataAlert = true;
 				RefreshWorkshopCommand.Execute().Subscribe();
 			}
 			IsUpdatingWorkshopMods = false;
@@ -2204,6 +2207,9 @@ namespace DivinityModManager.ViewModels
 		private void LoadWorkshopModDataBackground()
 		{
 			bool workshopCacheFound = false;
+			// Keeps the result of updating workshop mods from being replaced
+			bool showAlert = !skipNextWorkshopDataAlert;
+			skipNextWorkshopDataAlert = false;
 			IsRefreshingWorkshop = true;
 
 			RxApp.TaskpoolScheduler.ScheduleAsync((Func<IScheduler, CancellationToken, Task>)(async (s, token) =>
@@ -2238,7 +2244,11 @@ namespace DivinityModManager.ViewModels
 
 				if (!Settings.DisableWorkshopTagCheck)
 				{
-					if (!workshopCacheFound || CachedWorkshopData.LastUpdated == -1 || (DateTimeOffset.Now.ToUnixTimeSeconds() - CachedWorkshopData.LastUpdated >= 3600))
+					if (!DivinityWorkshopDataLoader.CanSearchWorkshop)
+					{
+						DivinityApp.Log("Skipping searching for workshop data, as this build has no Steam API key.");
+					}
+					else if (!workshopCacheFound || CachedWorkshopData.LastUpdated == -1 || (DateTimeOffset.Now.ToUnixTimeSeconds() - CachedWorkshopData.LastUpdated >= 3600))
 					{
 						RxApp.MainThreadScheduler.Schedule(() =>
 						{
@@ -2278,7 +2288,7 @@ namespace DivinityModManager.ViewModels
 						StatusBarRightText = "";
 						StatusBarBusyIndicatorVisibility = Visibility.Collapsed;
 						string updateMessage = !CachedWorkshopData.CacheUpdated ? "cached " : "";
-						ShowAlert($"Loaded {updateMessage}workshop data ({CachedWorkshopData.Mods.Count} mods).", AlertType.Success, 60);
+						if (showAlert) ShowAlert($"Loaded {updateMessage}workshop data ({CachedWorkshopData.Mods.Count} mods).", AlertType.Success, 60);
 					});
 
 					if (CachedWorkshopData.CacheUpdated)
