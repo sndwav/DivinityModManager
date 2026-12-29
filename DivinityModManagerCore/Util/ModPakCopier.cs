@@ -58,7 +58,7 @@ namespace DivinityModManager.Util
 					if (total != input.Length) throw new IOException($"Only {total} of {input.Length} bytes of '{source}' were copied.");
 				}
 			}
-			// Updates are detected by comparing file dates, so the copy needs to keep the original's
+			// Matches what a regular file copy does
 			File.SetLastWriteTimeUtc(destination, File.GetLastWriteTimeUtc(source));
 		}
 
