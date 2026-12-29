@@ -68,6 +68,9 @@ namespace DivinityModManager.ViewModels
 		[MenuSettings("File", "Refresh Workshop Updates")]
 		public Hotkey RefreshWorkshop { get; private set; } = new Hotkey(Key.F6);
 
+		[MenuSettings("File", "Update Workshop Mods", Tooltip = "Download the latest version of your Workshop mods through Steam, and copy updates to the Mods folder")]
+		public Hotkey UpdateWorkshopMods { get; private set; } = new Hotkey(Key.F8);
+
 		[MenuSettings("Edit", "Moved Selected Mods to Opposite List", true)]
 		public Hotkey Confirm { get; private set; } = new Hotkey(Key.Enter);
 

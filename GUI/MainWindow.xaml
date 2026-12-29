@@ -723,6 +723,15 @@
 						HorizontalAlignment="Left"
 						VerticalAlignment="Center"
 						Orientation="Horizontal">
+						<Button
+							x:Name="UpdateWorkshopModsButton"
+							Margin="0,0,8,0"
+							Padding="6,1"
+							VerticalAlignment="Center"
+							Command="{Binding Keys.UpdateWorkshopMods.Command}"
+							Content="Update Workshop Mods"
+							ToolTip="Download the latest version of your Workshop mods through Steam, and copy updates to the Mods folder"
+							Visibility="{Binding WorkshopSupportEnabled, Converter={StaticResource BoolToVisibilityConverter}, FallbackValue=Collapsed}" />
 						<ContentControl
 							HorizontalAlignment="Left"
 							VerticalAlignment="Center"

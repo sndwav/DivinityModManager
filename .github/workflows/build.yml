@@ -1,0 +1,52 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      # LSLib and its dependencies aren't on NuGet, so they're taken from the last official release.
+      LSLIB_SOURCE: https://github.com/LaughingLeader-DOS2-Mods/DivinityModManager/releases/download/1.10.6.1/DivinityModManager_Latest.zip
+      LSLIB_SOURCE_SHA256: 5a49886e8d3bf83ee9fc409ca4106c4c5f4cde9f5e153d94734e270411045346
+      # Valve's Steamworks library, as redistributed by Steamworks.NET.
+      STEAM_API: https://raw.githubusercontent.com/rlabrecque/Steamworks.NET/ea51b029a5dbcb47a99d3c1fac930b811672ed32/com.rlabrecque.steamworks.net/Plugins/steam_api64.dll
+      STEAM_API_SHA256: e6d9bafb9a41e42fba7b21553db49f8719027af3f0deb23ff86cfc44d60e776d
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get external libraries
+        shell: pwsh
+        run: |
+          function Get-Verified($Url, $Hash, $Path) {
+            Invoke-WebRequest $Url -OutFile $Path
+            if ((Get-FileHash $Path).Hash -ne $Hash) { throw "Unexpected hash for $Url" }
+          }
+          New-Item -ItemType Directory External\lslib, External\steam | Out-Null
+          Get-Verified $env:STEAM_API $env:STEAM_API_SHA256 External\steam\steam_api64.dll
+          Get-Verified $env:LSLIB_SOURCE $env:LSLIB_SOURCE_SHA256 "$env:RUNNER_TEMP\release.zip"
+          Expand-Archive "$env:RUNNER_TEMP\release.zip" "$env:RUNNER_TEMP\release"
+          foreach ($name in 'LSLib', 'LSLibNative', 'LZ4', 'OpenTK', 'QUT.ShiftReduceParser', 'zlib.net') {
+            Copy-Item "$env:RUNNER_TEMP\release\_Lib\$name.dll" External\lslib
+          }
+
+      - uses: microsoft/setup-msbuild@v2
+      - uses: NuGet/setup-nuget@v2
+
+      - name: Restore packages
+        run: nuget restore DivinityModManager.sln
+
+      - name: Build
+        run: msbuild DivinityModManager.sln /m /p:Configuration=Publish /p:Platform=x64 /v:minimal
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DivinityModManager
+          path: bin/Publish
+          if-no-files-found: error

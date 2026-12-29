@@ -226,6 +226,8 @@ namespace DivinityModManager.ViewModels
 		[Reactive] public bool AppSettingsLoaded { get; set; }
 		[Reactive] public bool IsRefreshing { get; private set; }
 		[Reactive] public bool IsRefreshingWorkshop { get; private set; }
+		[Reactive] public bool IsUpdatingWorkshopMods { get; private set; }
+		private bool keepOrderChangesOnRefresh = false;
 
 		private readonly ObservableAsPropertyHelper<bool> _isLocked;
 
@@ -1137,6 +1139,211 @@ namespace DivinityModManager.ViewModels
 			return newWorkshopMods;
 		}
 
+		/// <summary>
+		/// Copies every pak of the given Workshop mods to the Mods folder. A mod that fails to copy keeps its existing version.
+		/// </summary>
+		/// <returns>The mods that failed to copy, with the reason.</returns>
+		private async Task<Dictionary<DivinityModData, string>> CopyWorkshopModsAsync(List<DivinityModData> workshopMods, CancellationToken token)
+		{
+			string modsFolder = PathwayData.DocumentsModsPath;
+			var failed = new Dictionary<DivinityModData, string>();
+			// A mod's folder has more than one pak if the mod is over 1 GB
+			var paksByMod = workshopMods.ToDictionary(mod => mod, mod => System.IO.Directory.GetFiles(
+				Path.GetDirectoryName(mod.FilePath), "*.pak", System.IO.SearchOption.AllDirectories));
+			double totalBytes = Math.Max(1, paksByMod.Values.SelectMany(x => x).Sum(x => new System.IO.FileInfo(x).Length));
+			long copiedBytes = 0;
+
+			foreach (var mod in workshopMods)
+			{
+				await SetMainProgressTextAsync($"Copying '{mod.Name}' to the Mods folder...");
+				try
+				{
+					DivinityApp.Log($"Copying workshop mod to the Mods folder: {String.Join(";", paksByMod[mod])}");
+					await ModPakCopier.CopyAsync(paksByMod[mod], modsFolder, bytes =>
+					{
+						copiedBytes += bytes;
+						double progress = copiedBytes / totalBytes;
+						RxApp.MainThreadScheduler.Schedule(() => MainProgressValue = progress);
+					}, token);
+				}
+				catch (OperationCanceledException)
+				{
+					throw;
+				}
+				catch (Exception ex)
+				{
+					DivinityApp.Log($"Error copying workshop mod '{mod.Name}':\n{ex}");
+					failed[mod] = $"Failed to copy {mod.Name}: {ex.Message}";
+				}
+			}
+			return failed;
+		}
+
+		private void StartWorkshopProgress(string title)
+		{
+			ModUpdatesViewVisible = false;
+			MainProgressTitle = title;
+			MainProgressWorkText = "";
+			MainProgressValue = 0d;
+			MainProgressToken = new CancellationTokenSource();
+			CanCancelProgress = true;
+			MainProgressIsActive = true;
+			IsUpdatingWorkshopMods = true;
+		}
+
+		/// <summary>Refreshes while keeping unsaved changes to the load order, and completes when the mod lists are ready.</summary>
+		private async Task RefreshAfterCopyingAsync()
+		{
+			var refreshed = new TaskCompletionSource<bool>();
+			void onRefreshed(object sender, EventArgs e) => refreshed.TrySetResult(true);
+			OnRefreshed += onRefreshed;
+			try
+			{
+				// The refresh takes over the progress display, and can't be canceled
+				MainProgressToken?.Dispose();
+				MainProgressToken = null;
+				keepOrderChangesOnRefresh = true;
+				await RefreshCommand.Execute();
+				await refreshed.Task;
+			}
+			finally
+			{
+				OnRefreshed -= onRefreshed;
+			}
+		}
+
+		/// <summary>Copies mods picked in the updates view.</summary>
+		public async void CopyWorkshopMods(List<DivinityModData> selectedMods)
+		{
+			StartWorkshopProgress("Copying Workshop mods...");
+			string message = "";
+			var alertType = AlertType.Success;
+			try
+			{
+				var failed = await CopyWorkshopModsAsync(selectedMods, MainProgressToken.Token);
+				message = $"Copied {selectedMods.Count - failed.Count} mod(s) to the Mods folder.";
+				if (failed.Count > 0)
+				{
+					message = String.Join(" ", failed.Values);
+					alertType = AlertType.Danger;
+				}
+			}
+			catch (OperationCanceledException)
+			{
+				message = "Canceled copying Workshop mods.";
+				alertType = AlertType.Warning;
+			}
+			catch (Exception ex)
+			{
+				DivinityApp.Log($"Error copying workshop mods:\n{ex}");
+				message = $"Error copying Workshop mods: {ex.Message}";
+				alertType = AlertType.Danger;
+			}
+			await RefreshAfterCopyingAsync();
+			IsUpdatingWorkshopMods = false;
+			ShowAlert(message, alertType, alertType == AlertType.Success ? 20 : 0);
+		}
+
+		/// <summary>
+		/// Has Steam download any Workshop updates, then copies the updates of mods that are already in the Mods folder.
+		/// Mods that aren't in the Mods folder are left for the updates view, as they may have been removed on purpose.
+		/// </summary>
+		private async void UpdateWorkshopMods()
+		{
+			if (Process.GetProcessesByName("EoCApp").Length > 0)
+			{
+				ShowAlert("Close the game before updating Workshop mods.", AlertType.Warning, 20);
+				return;
+			}
+
+			StartWorkshopProgress("Updating Workshop mods...");
+			var token = MainProgressToken.Token;
+			string message = "";
+			var alertType = AlertType.Success;
+			bool copied = false;
+			try
+			{
+				var steamResult = await SteamWorkshopUpdateRunner.RunAsync(AppSettings.DefaultPathways.Steam.AppID, (text, progress) =>
+				{
+					RxApp.MainThreadScheduler.Schedule(() =>
+					{
+						MainProgressWorkText = text;
+						MainProgressValue = progress;
+					});
+				}, token);
+
+				var problems = new List<string>();
+				if (!String.IsNullOrEmpty(steamResult.Error)) problems.Add(steamResult.Error);
+				problems.AddRange(steamResult.Failed.Select(x => $"Failed to download {x}"));
+
+				await SetMainProgressTextAsync("Checking for updated mods...");
+				var updates = new List<Tuple<DivinityModData, DivinityModData>>();
+				foreach (var workshopMod in await LoadWorkshopModsAsync(token))
+				{
+					if (TryGetMod(workshopMod.UUID, out var localMod) && IsWorkshopUpdate(workshopMod, localMod))
+					{
+						updates.Add(Tuple.Create(workshopMod, localMod));
+					}
+				}
+				token.ThrowIfCancellationRequested();
+
+				if (updates.Count > 0)
+				{
+					MainProgressValue = 0d;
+					copied = true;
+					var failed = await CopyWorkshopModsAsync(updates.Select(x => x.Item1).ToList(), token);
+					problems.AddRange(failed.Values);
+					var updated = updates.Where(x => !failed.ContainsKey(x.Item1)).ToList();
+					if (updated.Count > 0)
+					{
+						message = "Updated " + String.Join(", ", updated.Select(x => x.Item1.Version.Version == x.Item2.Version.Version
+							? $"{x.Item1.Name} ({x.Item1.Version.Version})"
+							: $"{x.Item1.Name} ({x.Item2.Version.Version} → {x.Item1.Version.Version})")) + ".";
+					}
+				}
+				if (message == "" && problems.Count == 0) message = "Your Workshop mods are up to date.";
+
+				if (steamResult.Unconfirmed.Count > 0)
+				{
+					message += $" Steam has no new files for {String.Join(", ", steamResult.Unconfirmed)} yet, though the Workshop page changed. If you're expecting an update, try again in a few minutes.";
+					alertType = AlertType.Info;
+				}
+				if (problems.Count > 0)
+				{
+					message = $"{message} {String.Join(" ", problems)}";
+					alertType = AlertType.Danger;
+				}
+			}
+			catch (OperationCanceledException)
+			{
+				message = "Canceled updating Workshop mods.";
+				alertType = AlertType.Warning;
+			}
+			catch (Exception ex)
+			{
+				DivinityApp.Log($"Error updating workshop mods:\n{ex}");
+				message = $"Error updating Workshop mods: {ex.Message}";
+				alertType = AlertType.Danger;
+			}
+
+			if (copied)
+			{
+				await RefreshAfterCopyingAsync();
+			}
+			else
+			{
+				OnMainProgressComplete();
+				RefreshWorkshopCommand.Execute().Subscribe();
+			}
+			IsUpdatingWorkshopMods = false;
+			ShowAlert(message.Trim(), alertType, alertType == AlertType.Success ? 20 : 0);
+		}
+
+		private static bool IsWorkshopUpdate(DivinityModData workshopMod, DivinityModData localMod)
+		{
+			return !localMod.IsEditorMod && (!File.Exists(localMod.FilePath) || workshopMod.Version > localMod.Version || workshopMod.IsNewerThan(localMod));
+		}
+
 		public void CheckForModUpdates(CancellationToken cts)
 		{
 			ModUpdatesViewData.Clear();
@@ -1153,7 +1360,7 @@ namespace DivinityModManager.ViewModels
 					pakMod.WorkshopData.ID = workshopMod.WorkshopData.ID;
 					if (!pakMod.IsEditorMod)
 					{
-						if (!File.Exists(pakMod.FilePath) || workshopMod.Version > pakMod.Version || workshopMod.IsNewerThan(pakMod))
+						if (IsWorkshopUpdate(workshopMod, pakMod))
 						{
 							if (workshopMod.Version.VersionInt > pakMod.Version.VersionInt)
 							{
@@ -2133,6 +2340,11 @@ namespace DivinityModManager.ViewModels
 
 				await SetMainProgressTextAsync("Loading external load orders...");
 				var savedModOrderList = await RunTask(LoadExternalLoadOrdersAsync(), new List<DivinityLoadOrder>());
+				if (keepOrderChangesOnRefresh && lastActiveOrder != null)
+				{
+					savedModOrderList.FirstOrDefault(x => x.Name == lastOrderName)?.SetOrder(lastActiveOrder);
+				}
+				keepOrderChangesOnRefresh = false;
 				await IncreaseMainProgressValueAsync(taskStepAmount);
 
 				if (savedModOrderList.Count > 0)
@@ -4487,7 +4699,7 @@ Directory the zip will be extracted to:
 				if (!disposables.Contains(this.Disposables)) disposables.Add(this.Disposables);
 			});
 
-			_isLocked = this.WhenAnyValue(x => x.IsDragging, x => x.IsRefreshing, (b1, b2) => b1 || b2).ToProperty(this, nameof(IsLocked));
+			_isLocked = this.WhenAnyValue(x => x.IsDragging, x => x.IsRefreshing, x => x.IsUpdatingWorkshopMods, (b1, b2, b3) => b1 || b2 || b3).ToProperty(this, nameof(IsLocked));
 
 			_keys = new AppKeys(this);
 
@@ -4535,6 +4747,9 @@ Directory the zip will be extracted to:
 			}, canRefreshWorkshop, RxApp.MainThreadScheduler);
 
 			Keys.RefreshWorkshop.AddAction(() => RefreshWorkshopCommand.Execute(Unit.Default).Subscribe(), canRefreshWorkshop);
+
+			var canUpdateWorkshopMods = canRefreshWorkshop.CombineLatest(this.WhenAnyValue(x => x.WorkshopSupportEnabled, x => x.MainProgressIsActive, (b1, b2) => b1 && !b2), (b1, b2) => b1 && b2);
+			Keys.UpdateWorkshopMods.AddAction(UpdateWorkshopMods, canUpdateWorkshopMods);
 
 			IObservable<bool> canStartExport = this.WhenAny(x => x.MainProgressToken, (t) => t != null).StartWith(false);
 			Keys.ExportOrderToZip.AddAction(ExportLoadOrderToArchive_Start, canStartExport);
@@ -4887,14 +5102,6 @@ Directory the zip will be extracted to:
 
 			this.WhenAnyValue(x => x.ModUpdatesViewData.NewAvailable,
 				x => x.ModUpdatesViewData.UpdatesAvailable, (b1, b2) => b1 || b2).BindTo(this, x => x.ModUpdatesAvailable);
-
-			ModUpdatesViewData.CloseView = new Action<bool>((bool refresh) =>
-			{
-				ModUpdatesViewData.Clear();
-				if (refresh) RefreshCommand.Execute(Unit.Default).Subscribe();
-				ModUpdatesViewVisible = false;
-				View.Activate();
-			});
 
 			//var canSpeakOrder = this.WhenAnyValue(x => x.ActiveMods.Count, (c) => c > 0);
 

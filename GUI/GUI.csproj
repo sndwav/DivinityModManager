@@ -273,6 +273,7 @@
     <Compile Include="Util\BindingHelper.cs" />
     <Compile Include="Util\CustomPropertyResolver.cs" />
     <Compile Include="Util\ElementHelper.cs" />
+    <Compile Include="Util\SteamWorkshopUpdateRunner.cs" />
     <Compile Include="Util\ScreenReader\MainWindowAutomationPeer.cs" />
     <Compile Include="Util\ScreenReader\CachedAutomationPeer.cs" />
     <Compile Include="Util\RxExceptionHandler.cs" />

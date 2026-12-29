@@ -7,6 +7,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "DivinityModManagerCore", "D
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GUI", "GUI\GUI.csproj", "{14BD698D-2A4F-44BB-A41E-6E36D80A8459}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SteamWorkshopUpdater", "SteamWorkshopUpdater\SteamWorkshopUpdater.csproj", "{7B0C5A7E-3C0B-4E57-9D5B-5B7C4D6E1F20}"
+EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{943120CC-2315-475E-9597-7136811228E6}"
 	ProjectSection(SolutionItems) = preProject
 		.editorconfig = .editorconfig
@@ -31,6 +33,12 @@ Global
 		{14BD698D-2A4F-44BB-A41E-6E36D80A8459}.Publish|x64.Build.0 = Publish|x64
 		{14BD698D-2A4F-44BB-A41E-6E36D80A8459}.Release|x64.ActiveCfg = Release|x64
 		{14BD698D-2A4F-44BB-A41E-6E36D80A8459}.Release|x64.Build.0 = Release|x64
+		{7B0C5A7E-3C0B-4E57-9D5B-5B7C4D6E1F20}.Debug|x64.ActiveCfg = Debug|x64
+		{7B0C5A7E-3C0B-4E57-9D5B-5B7C4D6E1F20}.Debug|x64.Build.0 = Debug|x64
+		{7B0C5A7E-3C0B-4E57-9D5B-5B7C4D6E1F20}.Publish|x64.ActiveCfg = Publish|x64
+		{7B0C5A7E-3C0B-4E57-9D5B-5B7C4D6E1F20}.Publish|x64.Build.0 = Publish|x64
+		{7B0C5A7E-3C0B-4E57-9D5B-5B7C4D6E1F20}.Release|x64.ActiveCfg = Release|x64
+		{7B0C5A7E-3C0B-4E57-9D5B-5B7C4D6E1F20}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

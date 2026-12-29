@@ -16,15 +16,6 @@ using DivinityModManager.Views;
 
 namespace DivinityModManager.ViewModels
 {
-	public struct CopyModUpdatesTask
-	{
-		public List<string> NewFilesToMove;
-		public List<string> UpdatesToMove;
-		public string DocumentsFolder;
-		public string ModPakFolder;
-		public int TotalMoved;
-	}
-
 	public class ModUpdatesViewData : ReactiveObject
 	{
 		private bool unlocked = true;
@@ -70,14 +61,6 @@ namespace DivinityModManager.ViewModels
 			set { this.RaiseAndSetIfChanged(ref anySelected, value); }
 		}
 
-		private bool justUpdated = false;
-
-		public bool JustUpdated
-		{
-			get => justUpdated;
-			set { this.RaiseAndSetIfChanged(ref justUpdated, value); }
-		}
-
 		private bool allNewModsSelected = false;
 
 		public bool AllNewModsSelected
@@ -99,8 +82,6 @@ namespace DivinityModManager.ViewModels
 		public ICommand SelectAllUpdatesCommand { get; set; }
 
 		public Action OnLoaded { get; set; }
-
-		public Action<bool> CloseView { get; set; }
 
 		private MainWindowViewModel _mainWindowViewModel;
 
@@ -126,56 +107,10 @@ namespace DivinityModManager.ViewModels
 			}
 		}
 
-		private DirectoryEnumerationFilters IsPakFilter = new DirectoryEnumerationFilters()
-		{
-			InclusionFilter = (f) =>
-			{
-				return f.Extension.Equals(".pak", StringComparison.OrdinalIgnoreCase);
-			}
-		};
-
-		private IEnumerable<string> GetUpdateFiles(string directoryPath)
-		{
-			var files = Directory.EnumerateFiles(directoryPath, DirectoryEnumerationOptions.Recursive, IsPakFilter);
-			return files;
-		}
-
 		private void CopySelectedMods_Run()
 		{
-			string documentsFolder = System.Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-			string modPakFolder = Path.Combine(_mainWindowViewModel.PathwayData.LarianDocumentsFolder, "Mods");
-
-			if (Directory.Exists(modPakFolder))
-			{
-				Unlocked = false;
-				using (ProgressDialog dialog = new ProgressDialog()
-				{
-					WindowTitle = "Updating Mods",
-					Text = "Copying workshop mods...",
-					CancellationText = "Update Canceled",
-					MinimizeBox = false,
-					ProgressBarStyle = ProgressBarStyle.ProgressBar
-				})
-				{
-					dialog.DoWork += CopyFilesProgress_DoWork;
-					dialog.RunWorkerCompleted += CopyFilesProgress_RunWorkerCompleted;
-
-					var args = new CopyModUpdatesTask()
-					{
-						DocumentsFolder = documentsFolder,
-						ModPakFolder = modPakFolder,
-						NewFilesToMove = NewMods.Where(x => x.IsSelected).Select(x => GetUpdateFiles(Path.GetDirectoryName(x.FilePath))).SelectMany(x => x).ToList(),
-						UpdatesToMove = Updates.Where(x => x.IsSelected).Select(x => GetUpdateFiles(Path.GetDirectoryName(x.WorkshopMod.FilePath))).SelectMany(x => x).ToList(),
-						TotalMoved = 0
-					};
-
-					dialog.ShowDialog(MainWindow.Self, args);
-				}
-			}
-			else
-			{
-				CloseView?.Invoke(false);
-			}
+			var selectedMods = NewMods.Where(x => x.IsSelected).Concat(Updates.Where(x => x.IsSelected).Select(x => x.WorkshopMod)).ToList();
+			_mainWindowViewModel.CopyWorkshopMods(selectedMods);
 		}
 
 		public void CopySelectedMods()
@@ -215,89 +150,6 @@ namespace DivinityModManager.ViewModels
 			{
 				CopySelectedMods_Run();
 			}
-		}
-
-		private void CopyFilesProgress_RunWorkerCompleted(object sender, System.ComponentModel.RunWorkerCompletedEventArgs e)
-		{
-			Unlocked = true;
-			DivinityApp.Log("Workshop mod copying complete.");
-			try
-			{
-				if (e.Result is CopyModUpdatesTask args)
-				{
-					JustUpdated = args.TotalMoved > 0;
-				}
-			}
-			catch(Exception ex)
-			{
-				string message = $"Error copying workshop mods: {ex}";
-				DivinityApp.Log(message);
-				MainWindow.Self.AlertBar.SetDangerAlert(message);
-			}
-			CloseView?.Invoke(true);
-		}
-
-		private void CopyFilesProgress_DoWork(object sender, System.ComponentModel.DoWorkEventArgs e)
-		{
-			ProgressDialog dialog = (ProgressDialog)sender;
-			if(e.Argument is CopyModUpdatesTask args)
-			{
-				var totalWork = args.NewFilesToMove.Count + args.UpdatesToMove.Count;
-				if (args.NewFilesToMove.Count > 0)
-				{
-					DivinityApp.Log($"Copying '{args.NewFilesToMove.Count}' new workshop mod(s) to the local mods folder.");
-
-					foreach (string file in args.NewFilesToMove)
-					{
-						if (e.Cancel) return;
-						var fileName = Path.GetFileName(file);
-						dialog.ReportProgress(args.TotalMoved / totalWork, $"Copying '{fileName}'...", null);
-						try
-						{
-							File.Copy(file, Path.Combine(args.ModPakFolder, fileName), true);
-						}
-						catch(Alphaleonis.Win32.Filesystem.FileReadOnlyException ex)
-						{
-							string message = $"Error copying '{fileName}' - File is read only!{Environment.NewLine}{ex}";
-							DivinityApp.Log(message);
-							MainWindow.Self.AlertBar.SetDangerAlert(message);
-							dialog.ReportProgress(args.TotalMoved / totalWork, message, null);
-						}
-						catch (Exception ex)
-						{
-							string message = $"Error copying '{fileName}':{Environment.NewLine}{ex}";
-							DivinityApp.Log(message);
-							MainWindow.Self.AlertBar.SetDangerAlert(message);
-							dialog.ReportProgress(args.TotalMoved / totalWork, message, null);
-						}
-						args.TotalMoved++;
-					}
-				}
-
-				if (args.UpdatesToMove.Count > 0)
-				{
-					string backupFolder = Path.Combine(_mainWindowViewModel.PathwayData.LarianDocumentsFolder, "Mods_Old_ModManager");
-					Directory.CreateDirectory(backupFolder);
-					DivinityApp.Log($"Copying '{args.UpdatesToMove.Count}' workshop mod update(s) to the local mods folder.");
-					foreach (string file in args.UpdatesToMove)
-					{
-						if (e.Cancel) return;
-						string baseName = Path.GetFileName(file);
-						try
-						{
-							DivinityApp.Log($"Moving workshop mod into mods folder: '{file}'.");
-							File.Copy(file, Path.Combine(args.ModPakFolder, Path.GetFileName(file)), true);
-						}
-						catch(Exception ex)
-						{
-							DivinityApp.Log($"Error copying workshop mod:\n{ex}");
-						}
-						dialog.ReportProgress(args.TotalMoved / totalWork, $"Copying '{baseName}'...", null);
-						args.TotalMoved++;
-					}
-				}
-			}
-			
 		}
 
 		public ModUpdatesViewData(MainWindowViewModel mainWindowViewModel)
